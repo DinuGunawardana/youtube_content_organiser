@@ -475,3 +475,10 @@ The metadata endpoint validates public HTTP/HTTPS destinations, checks DNS resul
 - Deleting a subcategory keeps its saved content in the parent category and clears only that subcategory assignment.
 - On desktop, click and drag across content cards to select multiple items. Hold Shift, Ctrl, or Cmd while dragging to add to the current selection. The checkbox and Select visible controls remain available as alternatives.
 - Use Delete selected to remove the selected items from this browser's library. This does not delete the original videos or posts from their platforms.
+
+
+## Forgot password
+
+On the sign-in screen, select **Forgot password?**, enter the account email, and use the link sent by Supabase. The link opens `/reset-password`, where the user enters and confirms a new password.
+
+Configure Supabase Authentication → URL Configuration with the deployed site URL and allowlist the `/reset-password` redirect. See `SUPABASE_SETUP.md` for local and Netlify configuration details.

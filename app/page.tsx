@@ -810,7 +810,7 @@ function ContentLibrary({ user }: { user: User }){
 function AuthGate(){
   const [user,setUser]=useState<User|null>(null);
   const [checking,setChecking]=useState(true);
-  const [mode,setMode]=useState<"signin"|"signup">("signin");
+  const [mode,setMode]=useState<"signin"|"signup"|"forgot">("signin");
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [showPassword,setShowPassword]=useState(false);
@@ -831,10 +831,17 @@ function AuthGate(){
       return;
     }
     const cleanEmail=email.trim();
-    if(!cleanEmail||!password){setMessage("Enter your email address and password.");return;}
+    if(!cleanEmail){setMessage("Enter your email address.");return;}
+    if(mode!=="forgot"&&!password){setMessage("Enter your password.");return;}
     if(mode==="signup"&&password.length<6){setMessage("Your password must contain at least 6 characters.");return;}
     setBusy(true);
     try{
+      if(mode==="forgot"){
+        const {error}=await supabase.auth.resetPasswordForEmail(cleanEmail,{redirectTo:`${window.location.origin}/reset-password`});
+        if(error){setMessage(error.message);return;}
+        setMessage("If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.");
+        return;
+      }
       const result=mode==="signin"
         ? await supabase.auth.signInWithPassword({email:cleanEmail,password})
         : await supabase.auth.signUp({email:cleanEmail,password});
@@ -849,7 +856,7 @@ function AuthGate(){
       }
     }catch(error){
       const detail=error instanceof Error?error.message:"Unknown network or browser error";
-      setMessage(`Could not ${mode==="signup"?"create your account":"sign in"}: ${detail}. Check your connection and try again.`);
+      setMessage(`Could not ${mode==="forgot"?"send the reset link":mode==="signup"?"create your account":"sign in"}: ${detail}. Check your connection and try again.`);
     }finally{
       setBusy(false);
     }
@@ -857,6 +864,7 @@ function AuthGate(){
   if(checking)return <main className="authPage"><section className="authLoading"><span className="authSpinner"/><strong>Connecting to your library</strong><span>Securely checking your session…</span></section></main>;
   if(user)return <ContentLibrary user={user}/>;
   const isSignup=mode==="signup";
+  const isForgot=mode==="forgot";
   return <main className="authPage">
     <section className="authShell" aria-label="Content Organiser account">
       <aside className="authStory">
@@ -884,22 +892,25 @@ function AuthGate(){
         </div>
         <div className="authFormWrap">
           <div className="authWelcome">
-            <span className="authEyebrow">{isSignup?"GET STARTED":"WELCOME BACK"}</span>
-            <h2>{isSignup?"Create your account":"Sign in to your library"}</h2>
-            <p>{isSignup?"A personal space for everything you want to remember.":"Your saved ideas are right where you left them."}</p>
+            <span className="authEyebrow">{isForgot?"ACCOUNT RECOVERY":isSignup?"GET STARTED":"WELCOME BACK"}</span>
+            <h2>{isForgot?"Reset your password":isSignup?"Create your account":"Sign in to your library"}</h2>
+            <p>{isForgot?"Enter the email address linked to your account. We’ll send a secure reset link.":isSignup?"A personal space for everything you want to remember.":"Your saved ideas are right where you left them."}</p>
           </div>
-          <div className="authModeSwitch" role="tablist" aria-label="Account access">
+          {!isForgot&&<div className="authModeSwitch" role="tablist" aria-label="Account access">
             <button type="button" role="tab" aria-selected={!isSignup} className={!isSignup?"active":""} onClick={()=>{setMode("signin");setMessage("");}}>Sign in</button>
             <button type="button" role="tab" aria-selected={isSignup} className={isSignup?"active":""} onClick={()=>{setMode("signup");setMessage("");}}>Create account</button>
-          </div>
+          </div>}
           <form className="authForm" onSubmit={submit}>
             <label className="authField"><span>Email address</span><div className="authInputWrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><input type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={e=>setEmail(e.target.value)}/></div></label>
-            <label className="authField"><span>Password</span><div className="authInputWrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input type={showPassword?"text":"password"} autoComplete={isSignup?"new-password":"current-password"} placeholder={isSignup?"At least 6 characters":"Enter your password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/><button className="authShowPassword" type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?"Hide":"Show"}</button></div></label>
+            {!isForgot&&<label className="authField"><span>Password</span><div className="authInputWrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input type={showPassword?"text":"password"} autoComplete={isSignup?"new-password":"current-password"} placeholder={isSignup?"At least 6 characters":"Enter your password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/><button className="authShowPassword" type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?"Hide":"Show"}</button></div></label>}
             {isSignup&&<p className="authPasswordHint">Use at least 6 characters for your password.</p>}
-            <button className="authSubmit" type="submit" disabled={busy}>{busy?<><span className="authButtonSpinner"/>{isSignup?"Creating your account…":"Signing you in…"}</>:<>{isSignup?"Create account":"Sign in"} <span aria-hidden="true">→</span></>}</button>
+            <button className="authSubmit" type="submit" disabled={busy}>{busy?<><span className="authButtonSpinner"/>{isForgot?"Sending reset link…":isSignup?"Creating your account…":"Signing you in…"}</>:<>{isForgot?"Send reset link":isSignup?"Create account":"Sign in"} <span aria-hidden="true">→</span></>}</button>
           </form>
-          {message&&<div role="status" aria-live="polite" className={`authMessage ${message.startsWith("Account created")||message.startsWith("Authentication successful")?"success":""}`}>{message}</div>}
-          <p className="authSwitchPrompt">{isSignup?"Already have an account?":"New to Content Organiser?"} <button type="button" onClick={()=>{setMode(isSignup?"signin":"signup");setMessage("");}}>{isSignup?"Sign in":"Create an account"}</button></p>
+          {message&&<div role="status" aria-live="polite" className={`authMessage ${message.startsWith("Account created")||message.startsWith("Authentication successful")||message.startsWith("If an account exists")?"success":""}`}>{message}</div>}
+          {isForgot
+            ? <p className="authSwitchPrompt"><button type="button" onClick={()=>{setMode("signin");setMessage("");}}>← Back to sign in</button></p>
+            : <>{!isSignup&&<p className="authSwitchPrompt" style={{marginTop:12}}><button type="button" onClick={()=>{setMode("forgot");setMessage("");}}>Forgot password?</button></p>}
+              <p className="authSwitchPrompt">{isSignup?"Already have an account?":"New to Content Organiser?"} <button type="button" onClick={()=>{setMode(isSignup?"signin":"signup");setMessage("");}}>{isSignup?"Sign in":"Create an account"}</button></p></>}
           <div className="authSecurityNote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Your library is private to your account.</span></div>
         </div>
         <div className="authCopyright">CONTENT ORGANISER <span>·</span> YOUR PERSONAL LIBRARY</div>
